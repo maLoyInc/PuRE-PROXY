@@ -1,7 +1,7 @@
 -- PuRE-PROXY / Premium Core
 -- Logic kalkulator, command dan state Visual Clothes. UI terpisah di ui.lua.
 
-local Proxy = { Version = "0.4.0" }
+local Proxy = { Version = "0.5.0" }
 
 local MAX_AMOUNT = 1000000000000
 local WL_PER_DL = 100
@@ -262,33 +262,211 @@ function Proxy.configure(options)
     return true
 end
 
--- Daftar command terkait Proxy dari referensi. Hanya command yang terhubung
--- ke API berizin yang diaktifkan; kalkulator dan set lokal bisa berdiri sendiri.
-local HELP = {
-    {"proxy","/proxy","Buka panel info Proxy"},
-    {"balance","/balance <WL> <DL> <BGL>","Hitung saldo"},
-    {"reme","/reme <angka>","Hitung REME"},
-    {"tax","/tax <persen>","Validasi tax"},
-    {"pot","/pot <pot WL> <tax %> [paid WL]","Kalkulasi pembagian"},
-    {"set","/set","Buka Visual Clothes"},
-    {"gems","/gems","Notifikasi gems"}, {"gemsrange","/gemsrange <jarak>","Jarak notifikasi gems"},
-    {"cgems","/cgems","Chat jumlah gems"}, {"dd","/dd <nilai> / dd all / dd stop","Drop lock"},
-    {"dropall","/dropall","Drop barang"}, {"ft","/ft","Fast Trash"},
-    {"wp","/wp","Wrench Pull"}, {"wk","/wk","Wrench Kick"}, {"wb","/wb","Wrench Ban"},
-    {"ws","/ws","Surgery"}, {"surg","/surg","Panel surgery"}, {"malady","/malady","Pemberitahuan penyakit"},
-    {"spin","/spin","Info hasil roulette"}, {"spinrange","/spinrange <jarak>","Jarak info spin"},
-    {"pos","/pos 1 | 2 | save","Titik Host"}, {"possave","/possave","Titik simpan Host"},
-    {"win","/win 1 | 2","Pemenang Host"},
+-- Runtime features. Only consume data/events exposed by a game-authorized integration.
+-- No polling, heap scanning, replacement of game listeners, or inventory mutation.
+local runtime = {
+    gems = {enabled=false, range=8, chat=false, total=0},
+    spin = {enabled=false, range=8, reme=false, last=nil},
+    wrench = {mode=nil},
+    host = {tax=0, pot=0, paid=0, positions={}},
 }
+local runtimeConnections = {}
+local playerGuiRef
+local present
+local function toggle(value, current)
+    value=trim(value or ""):lower()
+    if value=="" then return not current end
+    if value=="on" then return true end
+    if value=="off" then return false end
+    return nil,"Gunakan on atau off"
+end
+local function rangeValue(value)
+    local n=tonumber(trim(value or ""))
+    if not n or n<0 or n>100 or n~=math.floor(n) then return nil,"Jarak harus bilangan bulat 0–100" end
+    return n
+end
+local function inRange(range, distance)
+    return range==0 or (type(distance)=="number" and distance>=0 and distance<=range)
+end
+local function call(name,...)
+    local fn=adapter[name]
+    if type(fn)~="function" then return nil,"Integrasi "..name.." belum terhubung" end
+    local ok,value,message=pcall(fn,...)
+    if not ok then return nil,tostring(value) end
+    return value,message
+end
+function Proxy.liveBalance()
+    local data,err=call("getBalance")
+    if type(data)~="table" then return nil,err or "Data saldo belum tersedia" end
+    return Proxy.balance(data.wl,data.dl,data.bgl)
+end
+function Proxy.recordGem(amountValue,distance)
+    local n=amount(amountValue)
+    if not n or n==0 or not inRange(runtime.gems.range,distance) then return nil end
+    runtime.gems.total=runtime.gems.total+n
+    local message=("+%d gems | Sesi: %d"):format(n,runtime.gems.total)
+    if runtime.gems.enabled and present then present(message) end
+    if runtime.gems.chat and type(adapter.sendGemMessage)=="function" then
+        -- The game's chat implementation owns permissions, rate limits and sending.
+        call("sendGemMessage",n,runtime.gems.total)
+    end
+    return message
+end
+function Proxy.recordSpin(value,distance)
+    local n=finite(value)
+    if not n or n~=math.floor(n) or n<0 or n>MAX_AMOUNT or not inRange(runtime.spin.range,distance) then return nil end
+    local text=("Spin: %d"):format(n)
+    if runtime.spin.reme then text=text.." | REME: "..Proxy.reme(n) end
+    runtime.spin.last=text
+    if runtime.spin.enabled and present then present(text) end
+    return text
+end
+function Proxy.wrenchSelected(target)
+    local mode=runtime.wrench.mode
+    if not mode then return nil,"Mode Wrench mati" end
+    if target==nil then return nil,"Pilih pemain terlebih dahulu" end
+    -- The game server must authorize target/action and enforce role permissions.
+    return call("wrenchAction",mode,target)
+end
+function Proxy.hostStatus()
+    local h=runtime.host
+    local positions={}
+    for k,v in pairs(h.positions) do positions[k]=v end
+    return {tax=h.tax,pot=h.pot,paid=h.paid,positions=positions}
+end
+function Proxy.setHostPot(value)
+    local n=amount(value)
+    if not n then return nil,"Pot harus bilangan bulat nonnegatif" end
+    runtime.host.pot=n;runtime.host.paid=0
+    return Proxy.hostStatus()
+end
+function Proxy.setHostTax(value)
+    local rate,err=Proxy.parseTax(value)
+    if not rate then return nil,err end
+    runtime.host.tax=rate
+    return rate
+end
+function Proxy.setHostPosition(slot)
+    if slot~="1" and slot~="2" and slot~="save" then return nil,"Pos harus 1, 2 atau save" end
+    local position,err=call("getPosition")
+    if position==nil then return nil,err or "Posisi belum tersedia" end
+    runtime.host.positions[slot]=position
+    return true
+end
+function Proxy.hostPlan(slot)
+    if slot~="1" and slot~="2" then return nil,"Pilih Pos 1 atau Pos 2" end
+    local h=runtime.host
+    local result,err=Proxy.payout(h.pot,h.tax,h.paid)
+    if not result then return nil,err end
+    return {slot=slot,pot=result.pot,tax=result.tax,cut=result.cut,pay=result.pay,due=result.due}
+end
+function Proxy.runtimeStatus()
+    return {gems=copy(runtime.gems),spin=copy(runtime.spin),wrench=copy(runtime.wrench),host=Proxy.hostStatus()}
+end
+local function disconnectRuntime()
+    for _,c in ipairs(runtimeConnections) do pcall(function() c:Disconnect() end) end
+    runtimeConnections={}
+end
+local function bindRuntime()
+    disconnectRuntime()
+    local eventHandlers={gemEvent=Proxy.recordGem,spinEvent=Proxy.recordSpin,wrenchEvent=Proxy.wrenchSelected}
+    for eventKey,callback in pairs(eventHandlers) do
+        if adapter[eventKey] then
+            local ok,connection=pcall(function() return adapter[eventKey]:Connect(callback) end)
+            if ok and connection then runtimeConnections[#runtimeConnections+1]=connection end
+        end
+    end
+end
+local HELP = {
+    {"proxy","/proxy","Info Proxy"},
+    {"balance","/balance [WL DL BGL]","Saldo dari API inventori atau input manual"},
+    {"gems","/gems [on|off]","Notifikasi perolehan gems"},
+    {"gemsrange","/gemsrange <jarak>","Jarak notifikasi gems, 0 = tanpa batas"},
+    {"cgems","/cgems [on|off]","Chat notifikasi gems (butuh integrasi chat resmi)"},
+    {"wp","/wp [on|off]","Wrench Pull (butuh API berizin)"},
+    {"wk","/wk [on|off]","Wrench Kick (butuh API berizin)"},
+    {"wb","/wb [on|off]","Wrench Ban (butuh API berizin)"},
+    {"spin","/spin [on|off]","Tampilkan hasil spin yang teramati"},
+    {"spinrange","/spinrange <jarak>","Jarak tampilan spin"},
+    {"reme","/reme [angka|on|off]","Kalkulasi REME atau toggle overlay"},
+    {"set","/set","Visual Clothes"},
+    {"tax","/tax <persen>","Atur tax Host"},
+    {"pot","/pot [nilai|reset]","Status/atur pot Host"},
+    {"pos","/pos 1|2|save","Simpan posisi Host (butuh API posisi)"},
+    {"possave","/possave","Simpan posisi tax (butuh API posisi)"},
+    {"win","/win 1|2","Hitung pembagian Host untuk posisi pemenang"},
+}
+local known={}
+for _,row in ipairs(HELP) do known[row[1]]=true end
 local function handler(name)
-    return type(adapter.handlers)=="table" and type(adapter.handlers[name])=="function" and adapter.handlers[name] or nil
+    return known[name] and type(adapter.handlers)=="table" and type(adapter.handlers[name])=="function" and adapter.handlers[name] or nil
 end
 function Proxy.help()
     local rows={}
-    for _, row in ipairs(HELP) do
-        rows[#rows+1]={name=row[1],syntax=row[2],description=row[3],available=COMMANDS[row[1]] or row[1]=="proxy" or row[1]=="set" or handler(row[1])~=nil}
+    for _,row in ipairs(HELP) do
+        local name=row[1]
+        local linked=true
+        if name=="gems" or name=="gemsrange" then linked=adapter.gemEvent~=nil
+        elseif name=="cgems" then linked=adapter.gemEvent~=nil and type(adapter.sendGemMessage)=="function"
+        elseif name=="wp" or name=="wk" or name=="wb" then linked=adapter.wrenchEvent~=nil and type(adapter.wrenchAction)=="function"
+        elseif name=="spin" or name=="spinrange" then linked=adapter.spinEvent~=nil
+        elseif name=="pos" or name=="possave" then linked=type(adapter.getPosition)=="function" end
+        linked=linked or handler(name)~=nil
+        rows[#rows+1]={name=name,syntax=row[2],description=row[3],available=linked}
     end
     return rows
+end
+local function runtimeCommand(name,rest)
+    if name=="balance" and rest=="" then
+        local data,err=Proxy.liveBalance()
+        if not data then return nil,err end
+        return Proxy.formatBalance(data.wl,data.dl,data.bgl)
+    elseif name=="gems" or name=="cgems" or name=="spin" then
+        local state=name=="spin" and runtime.spin or runtime.gems
+        local key=name=="cgems" and "chat" or "enabled"
+        local value,err=toggle(rest,state[key])
+        if value==nil then return nil,err end
+        if name=="cgems" and value and type(adapter.sendGemMessage)~="function" then return nil,"Integrasi chat gem belum terhubung" end
+        state[key]=value
+        return name..": "..(value and "ON" or "OFF")
+    elseif name=="gemsrange" or name=="spinrange" then
+        local state=name=="gemsrange" and runtime.gems or runtime.spin
+        local value,err=rangeValue(rest)
+        if value==nil then return nil,err end
+        state.range=value;return name..": "..value
+    elseif name=="wp" or name=="wk" or name=="wb" then
+        local mode=({wp="pull",wk="kick",wb="ban"})[name]
+        local value,err=toggle(rest,runtime.wrench.mode==mode)
+        if value==nil then return nil,err end
+        runtime.wrench.mode=value and mode or nil
+        return "Wrench: "..(runtime.wrench.mode or "OFF")
+    elseif name=="reme" and (rest=="" or rest=="on" or rest=="off") then
+        local value,err=toggle(rest,runtime.spin.reme)
+        if value==nil then return nil,err end
+        runtime.spin.reme=value;return "REME overlay: "..(value and "ON" or "OFF")
+    elseif name=="tax" then
+        local rate,err=Proxy.setHostTax(rest)
+        if not rate then return nil,err end
+        return "Tax: "..tostring(rate).."%"
+    elseif name=="pot" then
+        if rest=="reset" then Proxy.setHostPot(0)
+        elseif rest~="" then
+            if rest:find("%s") then return Proxy.runCommand("/pot "..rest) end
+            local ok,err=Proxy.setHostPot(rest);if not ok then return nil,err end
+        end
+        local h=runtime.host
+        return ("Pot: %d WL | Tax: %s%% | Paid: %d WL"):format(h.pot,h.tax,h.paid)
+    elseif name=="pos" or name=="possave" then
+        local slot=name=="possave" and "save" or rest
+        local ok,err=Proxy.setHostPosition(slot)
+        if not ok then return nil,err end
+        return "Pos "..slot.." tersimpan"
+    elseif name=="win" then
+        local plan,err=Proxy.hostPlan(rest)
+        if not plan then return nil,err end
+        return ("Pos %s | Payout: %d WL | Tax: %d WL (perhitungan)"):format(plan.slot,plan.due,plan.cut)
+    end
+    return Proxy.runCommand("/"..name.." "..rest)
 end
 
 local controller, ui, commandObjects = nil, nil, {}
@@ -321,9 +499,19 @@ function Proxy.handleCommand(text, playerGui)
     end
     local fn=handler(name)
     if fn then return fn(rest) end
-    return Proxy.runCommand(text)
+    if not known[name] then return nil,"Perintah tidak tersedia" end
+    for _,row in ipairs(Proxy.help()) do
+        if row.name==name and not row.available then return nil,"Integrasi game untuk /"..name.." belum terhubung" end
+    end
+    if name=="reme" and (rest=="" or rest=="on" or rest=="off") and not adapter.spinEvent then
+        return nil,"Integrasi hasil spin belum terhubung"
+    end
+    return runtimeCommand(name,rest)
 end
 function Proxy.cleanup()
+    disconnectRuntime()
+    present=nil
+    playerGuiRef=nil
     for _, instance in ipairs(commandObjects) do pcall(function() instance:Destroy() end) end
     commandObjects={}
     if controller then controller:Destroy();controller=nil end
@@ -332,6 +520,12 @@ end
 function Proxy.start(player, chatService)
     if not player then return nil,"LocalPlayer belum siap" end
     local playerGui=player:WaitForChild("PlayerGui")
+    playerGuiRef=playerGui
+    present=function(message)
+        local ok,UI=pcall(getUI)
+        if ok then UI.notify(playerGuiRef,message) end
+    end
+    bindRuntime()
     chatService=chatService or game:GetService("TextChatService")
     for _, old in ipairs(chatService:GetChildren()) do
         if old:IsA("TextChatCommand") and old.Name:sub(1,10)=="PuREProxy_" then old:Destroy() end
@@ -366,3 +560,4 @@ if game and (not script or not script:IsA("ModuleScript")) then
     if player then Proxy.start(player) end
 end
 return Proxy
+

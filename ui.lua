@@ -385,7 +385,7 @@ function UI.mount(playerGui, Proxy, initialTab)
         updateReme(n ~= nil and ("REME: " .. tostring(n)) or nil, err)
     end)
 
-    local potPage = makePage("Pot", "Pot & Tax", "Perkirakan pembagian pot dan sisa pembayaran dalam WL.", 3)
+    local potPage = makePage("Pot", "Host", "Atur pot dan tax; kalkulasi payout tanpa memindahkan barang.", 3)
     local pot = field(potPage, "Pot", "Total pot (WL)", "0", "0", 3)
     local tax = field(potPage, "Tax", "Tax (%)", "Contoh: 10,5", "10", 4)
     local paid = field(potPage, "Paid", "Sudah dibayar (WL)", "0", "0", 5)
@@ -394,6 +394,33 @@ function UI.mount(playerGui, Proxy, initialTab)
         local value, err = Proxy.payout(pot.Text, tax.Text, paid.Text)
         updatePot(value and payoutText(value) or nil, err)
     end)
+
+    local hostStatus = result(potPage, 12)
+    local function refreshHost()
+        local h = Proxy.hostStatus()
+        local parts = {("Pot %s WL | Tax %s%%"):format(groupNumber(h.pot), tostring(h.tax))}
+        for _, slot in ipairs({"1","2","save"}) do
+            parts[#parts+1] = "Pos "..slot..": "..(h.positions[slot]~=nil and "tersimpan" or "—")
+        end
+        hostStatus(table.concat(parts,"\n"))
+    end
+    action(potPage,"Simpan pot dan tax Host",8,function()
+        local rate,err = Proxy.parseTax(tax.Text)
+        if rate==nil then hostStatus(nil,err);return end
+        local h,why = Proxy.setHostPot(pot.Text)
+        if not h then hostStatus(nil,why);return end
+        Proxy.setHostTax(rate);refreshHost()
+    end)
+    action(potPage,"Pos 1 — simpan",9,function()
+        local ok,err=Proxy.setHostPosition("1");if ok then refreshHost() else hostStatus(nil,err) end
+    end)
+    action(potPage,"Pos 2 — simpan",10,function()
+        local ok,err=Proxy.setHostPosition("2");if ok then refreshHost() else hostStatus(nil,err) end
+    end)
+    action(potPage,"Pos Save — simpan",11,function()
+        local ok,err=Proxy.setHostPosition("save");if ok then refreshHost() else hostStatus(nil,err) end
+    end)
+    refreshHost()
 
     local cmdPage = makePage("Command", "Perintah", "Perintah kalkulator lokal, bukan chat game.", 4)
     local guide = label(cmdPage, {
@@ -483,3 +510,4 @@ function UI.notify(playerGui,message)
     task.delay(5,function() if gui.Parent then gui:Destroy() end end)
 end
 return UI
+
