@@ -1,17 +1,18 @@
 # PuRE-PROXY
 
-Roblox Studio local calculator module. All inputs are manual; the module does not perform game actions.
+Readable Lua/Luau source, version 0.4.0. No obfuscation in this release.
+
+- `proxy-premium.lua`: calculator logic, chat-command registration, and visual clothes catalog/selection state.
+- `ui.lua`: lazily loaded UI, command information, calculator forms, and Visual Clothes panel.
 
 ## Usage
 
-- LocalScript: place `proxy-premium.lua` in StarterPlayerScripts to mount the existing UI automatically.
-- ModuleScript: require the module and call `Proxy.mount(playerGui)`.
-- `preview.html` remains the standalone browser preview.
+In Roblox Studio put the core LocalScript and a ModuleScript named `ui` under the same parent (StarterPlayerScripts). The native TextChatCommand listeners are installed on startup; no dashboard is opened automatically. Type `/proxy` to display the command reference or `/set` to open Visual Clothes. The core also continues to return its API as a ModuleScript. When running a raw loadstring in an environment providing HttpGet and loadstring, the UI is fetched only when needed.
 
-## Release obfuscation
+## Integration
 
-`proxy-premium.lua` is generated with a non-VM Prometheus pipeline: EncryptStrings, ConstantArray (strings only, shuffled, rotated, mixed Base64/Base85), variable renaming, minification, and WrapInFunction. The public module API is unchanged.
+The existing local calculators work without game-specific data. For a game you own or have permission to develop, use `Proxy.configure({catalog = ..., previewClothes = ..., handlers = ...})` before `Proxy.start(player)`. Supply the official clothing catalog (IDs, names, slots and optional rarity metadata) and an authorized visual-preview callback to render the selected set. With no catalog/preview callback, the UI explicitly reports that integration is not connected; it does not modify inventory or grant items. Custom chat can route the input through `Proxy.handleCommand(text, playerGui)`.
 
-Based on Prometheus by Elias Oelschner, https://github.com/prometheus-lua/Prometheus
+The command reference also lists Proxy commands from the provided reference which require game-specific integrations; those are not registered until a handler is provided. No unrelated farming features are included.
 
-Obfuscation is not encryption for secrets or an access-control mechanism. Previously published source may remain accessible through Git history.
+`preview.html` was removed because the Roblox UI is now in `ui.lua`.
