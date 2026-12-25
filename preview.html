@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PuRE PROXY Premium — Preview</title>
+<style>
+:root{color-scheme:dark;--rail:#202225;--sidebar:#2b2d32;--channel:#34373d;--panel:#292b2f;--border:#42454a;--accent:#e1b76b;--active:#372c1d;--ink:#1d1810;--text:#f5f3ef;--muted:#a5a9b4;--error:#ff9484}
+*{box-sizing:border-box}
+body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#16171b;color:var(--text);margin:0;min-height:100dvh;display:grid;place-items:center;padding:12px}
+button,input{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dashboard{width:min(760px,100%);height:min(560px,87dvh);min-height:300px;display:grid;grid-template-columns:60px 174px 1fr;grid-template-rows:1fr 34px;overflow:hidden;border:1px solid var(--border);border-radius:10px;background:var(--channel);box-shadow:0 24px 80px #0007}
+.rail{background:var(--rail);display:flex;align-items:center;flex-direction:column;padding:10px 0;gap:18px;min-height:0}
+.logo,.category-symbol{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:var(--accent);color:var(--ink);font-size:24px;font-weight:800}
+.category{position:relative;text-align:center;color:var(--accent);font-size:9px;font-weight:700;width:100%}
+.category:before{content:"";position:absolute;left:0;top:7px;width:3px;height:26px;border-radius:2px;background:var(--accent)}
+.category-symbol{background:var(--active);color:var(--accent);font-size:16px;margin:0 auto 4px}
+.sidebar{background:var(--sidebar);min-height:0;padding:10px}
+.brand{height:57px;padding:0 4px}
+.brand strong{font-size:16px;line-height:21px;display:block}
+.brand span{font-size:10px;color:var(--accent);font-weight:750;letter-spacing:.04em;display:block;margin-top:2px}
+.nav-label{font-size:10px;color:var(--muted);font-weight:700;margin:2px 4px 9px}
+nav{display:grid;gap:6px}
+.tab{height:37px;border:0;background:transparent;color:var(--muted);text-align:left;font-size:13px;padding:0 10px;border-radius:9px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab:hover{background:var(--channel)}
+.tab[aria-selected=true]{background:var(--active);color:var(--accent)}
+.channel{min-width:0;min-height:0;display:grid;grid-template-rows:48px 1fr}
+.header{display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 14px;background:var(--panel);border-bottom:1px solid var(--rail)}
+.header h1{font-size:16px;margin:0;font-weight:750}
+.minimize{background:var(--rail);color:var(--text);border:1px solid var(--border);border-radius:9px;width:32px;height:30px;font-size:21px;line-height:1}
+.pages{overflow:auto;min-height:0;padding:12px 14px 18px;scrollbar-width:thin;scrollbar-color:var(--accent) transparent}
+.page[hidden],.dashboard[hidden],#reopen[hidden]{display:none}
+.page p{margin:0 0 12px;color:var(--muted);font-size:13px;line-height:1.45}
+form{display:grid;gap:10px}
+label{display:grid;gap:5px}
+label span{font-size:12px;color:var(--muted)}
+input{width:100%;height:42px;border:1px solid var(--border);border-radius:8px;padding:0 13px;color:var(--text);background:var(--field,var(--rail));font-size:15px}
+input::placeholder{color:var(--muted)}
+.action,#reopen{border:0;border-radius:9px;background:var(--accent);color:var(--ink);height:43px;font-size:14px;font-weight:750}
+.action:hover,#reopen:hover{filter:brightness(1.06)}
+.result{margin-top:10px;padding:13px 14px;background:var(--panel);border:1px solid var(--border);border-radius:11px;min-height:76px}
+.result h2{font-size:11px;line-height:16px;color:var(--muted);margin:0 0 7px}
+.result output{display:block;font-size:17px;font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+.result output[data-state=success]{color:var(--accent)}
+.result output[data-state=error]{color:var(--error)}
+.examples{font:13px/1.5 ui-monospace,monospace;color:var(--muted);margin:0 0 12px;white-space:pre-wrap}
+.footer{grid-column:1/-1;background:var(--panel);display:flex;justify-content:space-between;align-items:center;padding:0 12px;color:var(--muted);font-size:11px;border-top:1px solid var(--rail)}
+.footer span:last-child{color:var(--accent)}
+#reopen{position:fixed;left:12px;top:55px;width:138px}
+@media(max-width:575px){
+ body{padding:8px}
+ .dashboard{height:87dvh;grid-template-columns:1fr;grid-template-rows:102px 1fr 34px}
+ .rail,.nav-label{display:none}
+ .sidebar{padding:10px}
+ .brand{height:49px}
+ nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ .tab{text-align:center;height:34px;font-size:11px;padding:0 2px}
+ .channel{grid-template-rows:48px 1fr}
+}
+</style>
+</head>
+<body>
+<main class="dashboard" id="dashboard" aria-label="PuRE PROXY Premium">
+  <aside class="rail" aria-label="Kategori proxy">
+    <div class="logo">P</div>
+    <div class="category"><div class="category-symbol">P</div>PROXY</div>
+  </aside>
+  <aside class="sidebar">
+    <div class="brand"><strong>PuRE PROXY</strong><span>PREMIUM</span></div>
+    <div class="nav-label">KALKULATOR</div>
+    <nav role="tablist" aria-label="Kalkulator">
+      <button class="tab" type="button" role="tab" aria-selected="true" aria-controls="balance" data-tab="balance">#  Balance</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="reme" data-tab="reme">#  REME</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="pot" data-tab="pot">#  Pot &amp; Tax</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="command" data-tab="command">#  Perintah</button>
+    </nav>
+  </aside>
+  <section class="channel">
+    <header class="header"><h1 id="channel-title"># Balance</h1><button type="button" class="minimize" id="minimize" aria-label="Minimize">−</button></header>
+    <div class="pages">
+      <section class="page" id="balance" role="tabpanel">
+        <p>Masukkan jumlah lock secara manual.</p>
+        <form>
+          <label><span>World Lock (WL)</span><input name="wl" inputmode="numeric" value="0"></label>
+          <label><span>Diamond Lock (DL)</span><input name="dl" inputmode="numeric" value="0"></label>
+          <label><span>Blue Gem Lock (BGL)</span><input name="bgl" inputmode="numeric" value="0"></label>
+          <button class="action" type="submit">Hitung saldo</button>
+        </form>
+        <div class="result"><h2>HASIL</h2><output aria-live="polite">Belum ada perhitungan.</output></div>
+      </section>
+      <section class="page" id="reme" role="tabpanel" hidden>
+        <p>Hitung nilai REME dari angka yang kamu masukkan.</p>
+        <form>
+          <label><span>Angka</span><input name="number" inputmode="decimal" placeholder="Contoh: 38"></label>
+          <button class="action" type="submit">Hitung REME</button>
+        </form>
+        <div class="result"><h2>HASIL</h2><output aria-live="polite">Belum ada perhitungan.</output></div>
+      </section>
+      <section class="page" id="pot" role="tabpanel" hidden>
+        <p>Perkirakan pembagian pot dan sisa pembayaran dalam WL.</p>
+        <form>
+          <label><span>Total pot (WL)</span><input name="pot" inputmode="numeric" value="0"></label>
+          <label><span>Tax (%)</span><input name="tax" inputmode="decimal" value="10" placeholder="Contoh: 10,5"></label>
+          <label><span>Sudah dibayar (WL)</span><input name="paid" inputmode="numeric" value="0"></label>
+          <button class="action" type="submit">Hitung pembagian</button>
+        </form>
+        <div class="result"><h2>HASIL</h2><output aria-live="polite">Belum ada perhitungan.</output></div>
+      </section>
+      <section class="page" id="command" role="tabpanel" hidden>
+        <p>Perintah kalkulator lokal, bukan chat game.</p>
+        <pre class="examples">/balance 5 2 1
+/reme 38
+/tax 10,5%
+/pot 101 10 50</pre>
+        <form>
+          <label><span>Perintah</span><input name="command" placeholder="/reme 38" autocomplete="off"></label>
+          <button class="action" type="submit">Jalankan kalkulasi</button>
+        </form>
+        <div class="result"><h2>HASIL</h2><output aria-live="polite">Belum ada perhitungan.</output></div>
+      </section>
+    </div>
+  </section>
+  <footer class="footer"><span>Input manual • Lokal</span><span>v0.3.0 · Preview</span></footer>
+</main>
+<button id="reopen" type="button" hidden>PuRE • Buka</button>
+<script>
+"use strict";
+const MAX_AMOUNT=1e12;
+const num=v=>String(v).trim()!=="" && Number.isFinite(Number(v))?Number(v):null;
+function amount(v){const n=num(v);if(n===null||n<0||n>MAX_AMOUNT||!Number.isInteger(n))throw Error("Jumlah harus bilangan bulat nonnegatif");return n}
+function balance(wl,dl,bgl){wl=amount(wl);dl=amount(dl);bgl=amount(bgl);const total=wl+dl*100+bgl*10000;if(total>MAX_AMOUNT)throw Error("Total saldo terlalu besar");return {wl,dl,bgl,total}}
+function tax(v){const n=num(String(v).trim().replace(/%\s*$/,"").replace(/,/g,".").trim());if(n===null||n<0||n>100)throw Error("Tax harus angka 0-100");return n}
+function payout(pot,rate,paid="0"){pot=amount(pot);paid=amount(paid);const t=tax(rate);const pay=Math.floor(pot*(100-t)/100+1e-9);return {pay,cut:pot-pay,due:Math.max(0,pay-paid)}}
+function reme(v){let n=num(v);if(n===null||Math.abs(n)>MAX_AMOUNT)throw Error("Masukkan angka yang valid");n=Math.abs(Math.floor(n));if([0,19,28].includes(n))return 0;if(n===29)return 1;while(n>9){let sum=0;while(n>0){sum+=n%10;n=Math.floor(n/10)}n=sum}return n}
+const group=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,".");
+const payoutText=x=>"Dibayar: "+group(x.pay)+" WL\nTax: "+group(x.cut)+" WL\nSisa pembayaran: "+group(x.due)+" WL";
+function runCommand(value){
+ const m=value.trim().match(/^\/([a-z]+)(?:\s+(.*))?$/i);
+ if(!m)throw Error("Format perintah tidak valid");
+ const arg=(m[2]||"").trim().split(/\s+/).filter(Boolean);
+ switch(m[1].toLowerCase()){
+ case "balance":{if(arg.length!==3)throw Error("Format: /balance <WL> <DL> <BGL>");const x=balance(...arg);return "BGL "+x.bgl+" | DL "+x.dl+" | WL "+x.wl+"\nTotal "+x.total+" WL"}
+ case "reme":if(arg.length!==1)throw Error("Format: /reme <angka>");return "REME: "+reme(arg[0]);
+ case "tax":if(arg.length!==1)throw Error("Format: /tax <persen>");return "Tax valid: "+tax(arg[0])+"%";
+ case "pot":if(arg.length<2||arg.length>3)throw Error("Format: /pot <pot WL> <tax %> [paid WL]");return payoutText(payout(...arg));
+ default:throw Error("Perintah tidak tersedia");
+ }
+}
+function selectTab(id){
+ document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===id)));
+ document.querySelectorAll(".page").forEach(page=>{page.hidden=page.id!==id});
+ document.getElementById("channel-title").textContent=document.querySelector('[data-tab="'+id+'"]').textContent;
+ document.querySelector(".pages").scrollTop=0;
+}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>selectTab(b.dataset.tab)));
+const evaluators={
+ balance:data=>{const x=balance(data.wl,data.dl,data.bgl);return "Total: "+group(x.total)+" WL\nBGL "+group(x.bgl)+"  |  DL "+group(x.dl)+"  |  WL "+group(x.wl)},
+ reme:data=>"REME: "+reme(data.number),
+ pot:data=>payoutText(payout(data.pot,data.tax,data.paid)),
+ command:data=>runCommand(data.command)
+};
+document.querySelectorAll(".page form").forEach(form=>form.addEventListener("submit",event=>{
+ event.preventDefault();
+ const page=form.closest(".page"),output=page.querySelector("output");
+ try{output.textContent=evaluators[page.id](Object.fromEntries(new FormData(form)));output.dataset.state="success"}
+ catch(err){output.textContent=err.message;output.dataset.state="error"}
+}));
+const dashboard=document.getElementById("dashboard"),reopen=document.getElementById("reopen");
+document.getElementById("minimize").addEventListener("click",()=>{dashboard.hidden=true;reopen.hidden=false;reopen.focus()});
+reopen.addEventListener("click",()=>{dashboard.hidden=false;reopen.hidden=true;document.querySelector('.tab[aria-selected="true"]').focus()});
+</script>
+</body>
+</html>
