@@ -1,7 +1,7 @@
 -- PuRE-PROXY / Premium Core
 -- Logic kalkulator, command dan state Visual Clothes. UI terpisah di ui.lua.
 
-local Proxy = { Version = "0.5.0" }
+local Proxy = { Version = "0.5.1" }
 
 local MAX_AMOUNT = 1000000000000
 local WL_PER_DL = 100
@@ -470,7 +470,19 @@ local function runtimeCommand(name,rest)
 end
 
 local controller, ui, commandObjects = nil, nil, {}
-local BASE = "https://raw.githubusercontent.com/maLoyInc/PuRE-PROXY/refs/heads/main/"
+local BASE = "https://raw.githubusercontent.com/maLoyInc/PuRE-PROXY/main/"
+local chatConnections = {}
+local chatInputConnections = {}
+local chatEpoch=0
+local function disconnectList(items)
+    for _, connection in ipairs(items) do pcall(function() connection:Disconnect() end) end
+end
+local function disconnectChat()
+    chatEpoch=chatEpoch+1
+    disconnectList(chatConnections)
+    disconnectList(chatInputConnections)
+    chatConnections,chatInputConnections={},{}
+end
 local function getUI()
     if ui then return ui end
     if script and script.Parent then
@@ -478,8 +490,16 @@ local function getUI()
         if module and module:IsA("ModuleScript") then ui=require(module); return ui end
     end
     if game and type(loadstring)=="function" then
-        local compile, err=loadstring(game:HttpGet(BASE.."ui.lua"))
-        assert(compile,err);ui=compile();return ui
+        local ok,body=pcall(function() return game:HttpGet(BASE.."ui.lua") end)
+        if not ok then error("Gagal unduh ui.lua: "..tostring(body)) end
+        if type(body)~="string" or body:match("^%s*404") or body:match("^%s*<") then
+            error("ui.lua tidak tersedia dari raw GitHub. Periksa visibility repo dan branch main.")
+        end
+        local compile,err=loadstring(body)
+        assert(compile,"ui.lua gagal dikompilasi: "..tostring(err))
+        local candidate=compile()
+        assert(type(candidate)=="table" and type(candidate.mount)=="function" and type(candidate.notify)=="function","ui.lua bukan modul PuRE-PROXY")
+        ui=candidate;return ui
     end
     error("ModuleScript ui.lua belum dipasang")
 end
@@ -509,6 +529,7 @@ function Proxy.handleCommand(text, playerGui)
     return runtimeCommand(name,rest)
 end
 function Proxy.cleanup()
+    disconnectChat()
     disconnectRuntime()
     present=nil
     playerGuiRef=nil
@@ -519,11 +540,14 @@ function Proxy.cleanup()
 end
 function Proxy.start(player, chatService)
     if not player then return nil,"LocalPlayer belum siap" end
+    disconnectChat()
+    local epoch=chatEpoch
     local playerGui=player:WaitForChild("PlayerGui")
     playerGuiRef=playerGui
     present=function(message)
         local ok,UI=pcall(getUI)
-        if ok then UI.notify(playerGuiRef,message) end
+        if ok then UI.notify(playerGuiRef,message)
+        else warn("[PuRE-PROXY] "..tostring(UI)) end
     end
     bindRuntime()
     chatService=chatService or game:GetService("TextChatService")
@@ -531,6 +555,25 @@ function Proxy.start(player, chatService)
         if old:IsA("TextChatCommand") and old.Name:sub(1,10)=="PuREProxy_" then old:Destroy() end
     end
     commandObjects={}
+    local enabled={}
+    for _,row in ipairs(Proxy.help()) do if row.available then enabled[row.name]=true end end
+    local lastText,lastTime=nil,-math.huge
+    local function accepted(text)
+        if type(text)~="string" then return false end
+        local name=trim(text):match("^/([%a]+)")
+        return name~=nil and enabled[name:lower()]==true
+    end
+    local function dispatch(text)
+        if epoch~=chatEpoch then return end
+        if not accepted(text) then return end
+        text=trim(text)
+        local now=os.clock()
+        if lastText==text and now-lastTime<0.35 then return end
+        lastText,lastTime=text,now
+        local ok,result,err=pcall(Proxy.handleCommand,text,playerGui)
+        if not ok then err=tostring(result);result=nil end
+        if result~=true then present(result or err or "Perintah selesai") end
+    end
     for _, row in ipairs(Proxy.help()) do
         if row.available then
             local command=Instance.new("TextChatCommand")
@@ -538,16 +581,48 @@ function Proxy.start(player, chatService)
             command.PrimaryAlias="/"..row.name
             command.Triggered:Connect(function(origin,text)
                 if origin and origin.UserId~=player.UserId then return end
-                local ok,result,err=pcall(Proxy.handleCommand,text,playerGui)
-                if not ok then err=tostring(result);result=nil end
-                if result~=true then
-                    local uiOK,UI=pcall(getUI)
-                    if uiOK then UI.notify(playerGui,result or err or "Perintah selesai") end
-                end
+                dispatch(text)
             end)
             command.Parent=chatService
             commandObjects[#commandObjects+1]=command
         end
+    end
+    -- Growblox-style custom chat: observe only the local player's own text box.
+    -- Do not clear the field, disable game connections, or suppress game messages.
+    local input
+    local function findInput()
+        local node=playerGui
+        for _,name in ipairs({"ChatGui","HUD","ConsoleClip","Bar","Field","Input"}) do
+            node=node and node:FindFirstChild(name)
+        end
+        if node and node:IsA("TextBox") then return node end
+    end
+    local function connectInput()
+        if epoch~=chatEpoch then return end
+        local nextInput=findInput()
+        if input==nextInput then return end
+        disconnectList(chatInputConnections);chatInputConnections={}
+        input=nextInput
+        if not input then return end
+        local box=input
+        local draft
+        chatInputConnections[#chatInputConnections+1]=box.Focused:Connect(function() draft=nil end)
+        chatInputConnections[#chatInputConnections+1]=box:GetPropertyChangedSignal("Text"):Connect(function()
+            if box:IsFocused() then draft=accepted(box.Text) and box.Text or nil end
+        end)
+        chatInputConnections[#chatInputConnections+1]=box.FocusLost:Connect(function(enter)
+            if enter then dispatch(accepted(box.Text) and box.Text or draft) end
+            draft=nil
+        end)
+    end
+    connectInput()
+    if playerGui.DescendantAdded and playerGui.DescendantRemoving then
+        chatConnections[#chatConnections+1]=playerGui.DescendantAdded:Connect(function(node)
+            if node.Name=="Input" or node.Name=="ChatGui" then task.defer(connectInput) end
+        end)
+        chatConnections[#chatConnections+1]=playerGui.DescendantRemoving:Connect(function(node)
+            if node==input then task.defer(connectInput) end
+        end)
     end
     return true
 end
@@ -560,4 +635,5 @@ if game and (not script or not script:IsA("ModuleScript")) then
     if player then Proxy.start(player) end
 end
 return Proxy
+
 
